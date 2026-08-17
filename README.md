@@ -23,7 +23,7 @@ This library is that. It's not meant to replace httpx.zig — it's a stepping st
 ## Installation
 
 ```bash
-zig fetch --save "git+https://github.com/你的用户名/zig-http-client#main"
+zig fetch --save "git+https://github.com/HXM535/zig-http-client#main"
 ```
 
 Then wire it into your `build.zig`:
@@ -38,6 +38,8 @@ exe.root_module.addImport("http_client", http.module("http_client"));
 
 ## Quick Start
 
+### One-line fetch (convenience API)
+
 ```zig
 const std = @import("std");
 const http = @import("http_client");
@@ -46,25 +48,75 @@ pub fn main(init: std.process.Init) !void {
     const allocator = init.gpa;
     const io = init.io;
 
-    // Connect to a plain HTTP server (IP address, no DNS yet)
-    var client = try http.Client.connect(io, "54.243.123.107", 80);
+    // GET request — one line
+    var resp = try http.fetch.get(allocator, io, "http://93.184.216.34/");
+    defer resp.deinit(allocator);
+
+    std.log.info("status={d} body_len={d}", .{ resp.status, resp.body.len });
+
+    // POST JSON — one line
+    var post = try http.fetch.postJson(
+        allocator,
+        io,
+        "http://54.243.123.107:80/post",
+        "{\"name\":\"zig\"}",
+    );
+    defer post.deinit(allocator);
+}
+```
+
+### Low-level API (full control)
+
+```zig
+const std = @import("std");
+const http = @import("http_client");
+
+pub fn main(init: std.process.Init) !void {
+    const allocator = init.gpa;
+    const io = init.io;
+
+    // Parse URL
+    const url = try http.Url.parse("http://54.243.123.107:80/get");
+
+    // Connect (IP address required; DNS not yet supported)
+    var client = try http.Client.connect(io, url.host, url.port);
     defer client.close(io);
 
-    // Build a GET request
-    var req = try http.Request.init(.GET, "/get");
+    // Build request
+    var req = try http.Request.init(.GET, url.path);
     defer req.deinit(allocator);
 
     try req.headers.append(allocator, "Host", "httpbin.org");
     try req.headers.append(allocator, "User-Agent", "zig-http-client/0.1.0");
 
-    // Send and parse the response
+    // Send and parse
     var resp = try client.send(allocator, io, &req);
     defer resp.deinit(allocator);
 
-    std.log.info("status={d} body_len={d}", .{ resp.status, resp.body.len });
+    std.log.info("status={d}", .{resp.status});
     std.log.info("{s}", .{resp.body});
 }
 ```
+
+## Features
+
+| Feature | Status | Notes |
+|---------|--------|-------|
+| HTTP/1.1 GET/POST/PUT/DELETE | ✅ | Full request/response cycle |
+| URL parsing | ✅ | `http.Url.parse("http://host:port/path")` |
+| JSON body helper | ✅ | `req.setBodyJson(allocator, json)` |
+| Form body helper | ✅ | `req.setBodyForm(allocator, data)` |
+| One-line fetch API | ✅ | `fetch.get`, `fetch.post`, `fetch.postJson` |
+| Response header lookup | ✅ | Case-insensitive per RFC 7230 |
+| Cross-compilation | ✅ | Windows/Linux/macOS/ARM64 |
+| HTTPS/TLS | ❌ not planned | Use httpx.zig for TLS |
+| DNS resolution | ❌ not planned | Pass IP addresses for now |
+| Connection pooling | ❌ not planned | One connection per request |
+| HTTP/2 | ❌ not planned | Way out of scope |
+| Streaming bodies | ❌ not planned | Whole response buffered |
+| Chunked encoding | ❌ not planned | HTTP/1.1 keep-it-simple |
+| Cookie Jar | ❌ not planned | Not implemented |
+| Automatic redirects | ❌ not planned | Manual 301/302 handling |
 
 ## Design
 
@@ -76,17 +128,6 @@ This library follows Zig 0.16.0's **Unmanaged** pattern:
 - Errors are precise `error` sets, not catch-all `anyerror`
 
 If you prefer a "managed" style where the client owns its resources, see [dusty](https://github.com/dweiller/dusty).
-
-## What's missing (intentionally)
-
-| Feature | Status | Reason |
-|---------|--------|--------|
-| HTTPS/TLS | ❌ not planned | Use httpx.zig for TLS |
-| DNS resolution | ❌ not planned | Pass IP addresses for now |
-| Connection pooling | ❌ not planned | One connection per client |
-| HTTP/2 | ❌ not planned | Way out of scope |
-| Streaming bodies | ❌ not planned | Whole response is buffered |
-| Chunked encoding | ❌ not planned | HTTP/1.1 keep-it-simple |
 
 ## Cross-compilation
 

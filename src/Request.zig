@@ -56,8 +56,22 @@ pub fn deinit(self: *Request, allocator: Allocator) void {
 }
 
 /// Set the request body. The slice is borrowed, not copied.
+/// Does not set Content-Type; call `setBodyJson` or `setBodyForm`
+/// for automatic type headers.
 pub fn setBody(self: *Request, body: []const u8) void {
     self.body = body;
+}
+
+/// Set a JSON body and automatically add `Content-Type: application/json`.
+pub fn setBodyJson(self: *Request, allocator: Allocator, body: []const u8) Allocator.Error!void {
+    self.body = body;
+    try self.headers.append(allocator, "Content-Type", "application/json");
+}
+
+/// Set a form body and automatically add `Content-Type: application/x-www-form-urlencoded`.
+pub fn setBodyForm(self: *Request, allocator: Allocator, body: []const u8) Allocator.Error!void {
+    self.body = body;
+    try self.headers.append(allocator, "Content-Type", "application/x-www-form-urlencoded");
 }
 
 /// Serialize the complete request into an owned byte slice.
